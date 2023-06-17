@@ -122,10 +122,10 @@ import (
 
 // Transition represents information about a state transition
 type Transition[T comparable] struct {
-        FromState   T          `json:"from_state"`
-        ToState     T          `json:"to_state"`
-        Timestamp   *time.Time `json:"timestamp,omitempty"`
-        RequestedBy string     `json:"requested_by"`
+        FromState T                 `json:"from_state"`
+        ToState   T                 `json:"to_state"`
+        Timestamp *time.Time        `json:"timestamp,omitempty"`
+        Metadata  map[string]string `json:"metadata,omitempty"`
 }
 
 // FSM represents the finite state machine for managing states
@@ -178,7 +178,7 @@ func (fsm *FSM[T]) AddRule(fromState T, toState T) <span class="cov8" title="1">
 }</span>
 
 // Transition transitions the entity from the current state to the target state
-func (fsm *FSM[T]) Transition(targetState T, requestedBy string) (*T, error) <span class="cov8" title="1">{
+func (fsm *FSM[T]) Transition(targetState T, metadata map[string]string) (*T, error) <span class="cov8" title="1">{
         if !fsm.CanTransition(targetState) </span><span class="cov8" title="1">{
                 return nil, TransitionError[T]{
                         FromState: *fsm.CurrentState,
@@ -192,10 +192,10 @@ func (fsm *FSM[T]) Transition(targetState T, requestedBy string) (*T, error) <sp
         // Track the transition
         tn := time.Now()
         fsm.Transitions[time.Now()] = Transition[T]{
-                FromState:   *fsm.CurrentState,
-                ToState:     targetState,
-                Timestamp:   &amp;tn,
-                RequestedBy: requestedBy,
+                FromState: *fsm.CurrentState,
+                ToState:   targetState,
+                Timestamp: &amp;tn,
+                Metadata:  metadata,
         }
 
         fsm.CurrentState = &amp;targetState
@@ -203,6 +203,7 @@ func (fsm *FSM[T]) Transition(targetState T, requestedBy string) (*T, error) <sp
         return fsm.CurrentState, nil</span>
 }
 
+// String returns a string representation of the FSM
 func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
@@ -226,8 +227,9 @@ func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
 
 }
 
+// String returns a string representation of the Transition
 func (t *Transition[T]) String() string <span class="cov0" title="0">{
-        return fmt.Sprintf("Transition from %v to %v at %v by %v", t.FromState, t.ToState, t.Timestamp, t.RequestedBy)
+        return fmt.Sprintf("Transition from %v to %v at %v by %v", t.FromState, t.ToState, t.Timestamp, t.Metadata)
 }</span>
 </pre>
 		
