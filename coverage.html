@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/hishamk/statetrooper/errors.go (0.0%)</option>
 				
-				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (66.7%)</option>
+				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (57.6%)</option>
 				
 				</select>
 			</div>
@@ -146,15 +146,15 @@ func NewFSM[T comparable](initialState T) *FSM[T] <span class="cov8" title="1">{
 }</span>
 
 // CanTransition checks if a transition from the current state to the target state is valid
-func (fsm *FSM[T]) CanTransition(targetState T) bool <span class="cov8" title="1">{
+func (fsm *FSM[T]) CanTransition(targetState T) bool <span class="cov0" title="0">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
         return fsm.canTransition(*fsm.CurrentState, targetState)
 }</span>
 
 // canTransition checks if a transition from one state to another state is valid
 func (fsm *FSM[T]) canTransition(fromState T, toState T) bool <span class="cov8" title="1">{
-        fsm.mu.Lock()
-        defer fsm.mu.Unlock()
-
         validTransitions, ok := fsm.ruleset[fromState]
         if !ok </span><span class="cov8" title="1">{
                 return false
@@ -179,18 +179,18 @@ func (fsm *FSM[T]) AddRule(fromState T, toState T) <span class="cov8" title="1">
 
 // Transition transitions the entity from the current state to the target state
 func (fsm *FSM[T]) Transition(targetState T, metadata map[string]string) (*T, error) <span class="cov8" title="1">{
-        if !fsm.CanTransition(targetState) </span><span class="cov8" title="1">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        if !fsm.canTransition(*fsm.CurrentState, targetState) </span><span class="cov8" title="1">{
                 return nil, TransitionError[T]{
                         FromState: *fsm.CurrentState,
                         ToState:   targetState,
                 }
         }</span>
 
-        <span class="cov8" title="1">fsm.mu.Lock()
-        defer fsm.mu.Unlock()
-
         // Track the transition
-        tn := time.Now()
+        <span class="cov8" title="1">tn := time.Now()
         fsm.Transitions[time.Now()] = Transition[T]{
                 FromState: *fsm.CurrentState,
                 ToState:   targetState,
