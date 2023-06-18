@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/hishamk/statetrooper/errors.go (0.0%)</option>
 				
-				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (52.2%)</option>
+				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (58.9%)</option>
 				
 				</select>
 			</div>
@@ -245,21 +245,40 @@ func (fsm *FSM[T]) MarshalJSON() ([]byte, error) <span class="cov8" title="1">{
         return json.Marshal(export)
 }</span>
 
+// UnmarshalJSON deserializes the FSM from JSON
+func (fsm *FSM[T]) UnmarshalJSON(data []byte) error <span class="cov8" title="1">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        type FSMImport struct {
+                CurrentState T               `json:"current_state"`
+                Transitions  []Transition[T] `json:"transitions"`
+        }
+
+        var importData FSMImport
+        err := json.Unmarshal(data, &amp;importData)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">fsm.currentState = importData.CurrentState
+        fsm.transitions = importData.Transitions
+
+        return nil</span>
+}
+
 // String returns a string representation of the FSM
 func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
 
-        // print current state
         currentState := fmt.Sprintf("Current State: %v\n", fsm.currentState)
 
-        // print rules
         rules := "Rules:\n"
         for fromState, toStates := range fsm.ruleset </span><span class="cov0" title="0">{
                 rules += fmt.Sprintf("\t%v -&gt; %v\n", fromState, toStates)
         }</span>
 
-        // print transitions
         <span class="cov0" title="0">transitions := "Transitions:\n"
         for _, transition := range fsm.transitions </span><span class="cov0" title="0">{
                 transitions += fmt.Sprintf("\t%v\n", transition)
