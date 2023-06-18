@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/hishamk/statetrooper/errors.go (0.0%)</option>
 				
-				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (57.6%)</option>
+				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (52.2%)</option>
 				
 				</select>
 			</div>
@@ -115,6 +115,7 @@ SOFTWARE.
 package statetrooper
 
 import (
+        "encoding/json"
         "fmt"
         "sync"
         "time"
@@ -124,24 +125,23 @@ import (
 type Transition[T comparable] struct {
         FromState T                 `json:"from_state"`
         ToState   T                 `json:"to_state"`
-        Timestamp *time.Time        `json:"timestamp,omitempty"`
-        Metadata  map[string]string `json:"metadata,omitempty"`
+        Timestamp *time.Time        `json:"timestamp"`
+        Metadata  map[string]string `json:"metadata"`
 }
 
 // FSM represents the finite state machine for managing states
 type FSM[T comparable] struct {
-        CurrentState *T                          `json:"current_state"`
-        Transitions  map[time.Time]Transition[T] `json:"transitions,omitempty"`
-        ruleset      map[T][]T                   `json:"-"`
-        mu           sync.Mutex                  `json:"-"`
+        currentState T
+        transitions  []Transition[T]
+        ruleset      map[T][]T
+        mu           sync.Mutex
 }
 
 // NewFSM creates a new instance of FSM with predefined transitions
 func NewFSM[T comparable](initialState T) *FSM[T] <span class="cov8" title="1">{
         return &amp;FSM[T]{
-                CurrentState: &amp;initialState,
+                currentState: initialState,
                 ruleset:      make(map[T][]T),
-                Transitions:  make(map[time.Time]Transition[T]),
         }
 }</span>
 
@@ -150,18 +150,18 @@ func (fsm *FSM[T]) CanTransition(targetState T) bool <span class="cov0" title="0
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
 
-        return fsm.canTransition(*fsm.CurrentState, targetState)
+        return fsm.canTransition(&amp;fsm.currentState, &amp;targetState)
 }</span>
 
 // canTransition checks if a transition from one state to another state is valid
-func (fsm *FSM[T]) canTransition(fromState T, toState T) bool <span class="cov8" title="1">{
-        validTransitions, ok := fsm.ruleset[fromState]
+func (fsm *FSM[T]) canTransition(fromState *T, toState *T) bool <span class="cov8" title="1">{
+        validTransitions, ok := fsm.ruleset[*fromState]
         if !ok </span><span class="cov8" title="1">{
                 return false
         }</span>
 
         <span class="cov8" title="1">for _, validState := range validTransitions </span><span class="cov8" title="1">{
-                if validState == toState </span><span class="cov8" title="1">{
+                if validState == *toState </span><span class="cov8" title="1">{
                         return true
                 }</span>
         }
@@ -170,38 +170,80 @@ func (fsm *FSM[T]) canTransition(fromState T, toState T) bool <span class="cov8"
 }
 
 // AddRule adds a valid transition between two states
-func (fsm *FSM[T]) AddRule(fromState T, toState T) <span class="cov8" title="1">{
+func (fsm *FSM[T]) AddRule(fromState T, toState ...T) <span class="cov8" title="1">{
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
 
-        fsm.ruleset[fromState] = append(fsm.ruleset[fromState], toState)
+        fsm.ruleset[fromState] = append(fsm.ruleset[fromState], toState...)
 }</span>
 
 // Transition transitions the entity from the current state to the target state
-func (fsm *FSM[T]) Transition(targetState T, metadata map[string]string) (*T, error) <span class="cov8" title="1">{
+// if the transition is invalid, an error is returned and the current state is not changed
+func (fsm *FSM[T]) Transition(targetState T, metadata map[string]string) (T, error) <span class="cov8" title="1">{
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
 
-        if !fsm.canTransition(*fsm.CurrentState, targetState) </span><span class="cov8" title="1">{
-                return nil, TransitionError[T]{
-                        FromState: *fsm.CurrentState,
+        if !fsm.canTransition(&amp;fsm.currentState, &amp;targetState) </span><span class="cov8" title="1">{
+                return fsm.currentState, TransitionError[T]{
+                        FromState: fsm.currentState,
                         ToState:   targetState,
                 }
         }</span>
 
         // Track the transition
         <span class="cov8" title="1">tn := time.Now()
-        fsm.Transitions[time.Now()] = Transition[T]{
-                FromState: *fsm.CurrentState,
-                ToState:   targetState,
-                Timestamp: &amp;tn,
-                Metadata:  metadata,
+        fsm.transitions = append(
+                fsm.transitions,
+                Transition[T]{
+                        FromState: fsm.currentState,
+                        ToState:   targetState,
+                        Timestamp: &amp;tn,
+                        Metadata:  metadata,
+                })
+
+        fsm.currentState = targetState
+
+        return fsm.currentState, nil</span>
+}
+
+// CurrentState returns the current state of the FSM
+func (fsm *FSM[T]) CurrentState() T <span class="cov0" title="0">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        return fsm.currentState
+}</span>
+
+// Transitions returns a slice of all transitions
+func (fsm *FSM[T]) Transitions() []Transition[T] <span class="cov0" title="0">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        // return a copy of the transitions
+        transitions := make([]Transition[T], len(fsm.transitions))
+
+        copy(transitions, fsm.transitions)
+
+        return transitions
+}</span>
+
+// MarshalJSON serializes the FSM to JSON
+func (fsm *FSM[T]) MarshalJSON() ([]byte, error) <span class="cov8" title="1">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        type FSMExport struct {
+                CurrentState T               `json:"current_state"`
+                Transitions  []Transition[T] `json:"transitions"`
         }
 
-        fsm.CurrentState = &amp;targetState
+        export := FSMExport{
+                CurrentState: fsm.currentState,
+                Transitions:  fsm.transitions,
+        }
 
-        return fsm.CurrentState, nil</span>
-}
+        return json.Marshal(export)
+}</span>
 
 // String returns a string representation of the FSM
 func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
@@ -209,7 +251,7 @@ func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
         defer fsm.mu.Unlock()
 
         // print current state
-        currentState := fmt.Sprintf("Current State: %v\n", fsm.CurrentState)
+        currentState := fmt.Sprintf("Current State: %v\n", fsm.currentState)
 
         // print rules
         rules := "Rules:\n"
@@ -219,7 +261,7 @@ func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
 
         // print transitions
         <span class="cov0" title="0">transitions := "Transitions:\n"
-        for _, transition := range fsm.Transitions </span><span class="cov0" title="0">{
+        for _, transition := range fsm.transitions </span><span class="cov0" title="0">{
                 transitions += fmt.Sprintf("\t%v\n", transition)
         }</span>
 
@@ -229,7 +271,7 @@ func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
 
 // String returns a string representation of the Transition
 func (t *Transition[T]) String() string <span class="cov0" title="0">{
-        return fmt.Sprintf("Transition from %v to %v at %v by %v", t.FromState, t.ToState, t.Timestamp, t.Metadata)
+        return fmt.Sprintf("Transition from %v to %v at %v with metadata %v", t.FromState, t.ToState, t.Timestamp, t.Metadata)
 }</span>
 </pre>
 		
