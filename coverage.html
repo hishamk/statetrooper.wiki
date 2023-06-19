@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/hishamk/statetrooper/errors.go (0.0%)</option>
 				
-				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (58.9%)</option>
+				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (47.8%)</option>
 				
 				</select>
 			</div>
@@ -117,6 +117,7 @@ package statetrooper
 import (
         "encoding/json"
         "fmt"
+        "strings"
         "sync"
         "time"
 )
@@ -292,6 +293,36 @@ func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
 func (t *Transition[T]) String() string <span class="cov0" title="0">{
         return fmt.Sprintf("Transition from %v to %v at %v with metadata %v", t.FromState, t.ToState, t.Timestamp, t.Metadata)
 }</span>
+
+// GenerateMermaidDiagram generates a Mermaid.js diagram from the FSM's rules
+func (fsm *FSM[T]) GenerateMermaidDiagram() (string, error) <span class="cov0" title="0">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        if fsm.ruleset == nil </span><span class="cov0" title="0">{
+                return "", fmt.Errorf("no ruleset defined")
+        }</span>
+
+        <span class="cov0" title="0">if len(fsm.ruleset) == 0 </span><span class="cov0" title="0">{
+                return "", fmt.Errorf("no rules defined")
+        }</span>
+
+        <span class="cov0" title="0">diagram := "graph LR;\n"
+
+        // Add nodes for each state
+        for state := range fsm.ruleset </span><span class="cov0" title="0">{
+                diagram += fmt.Sprintf("  %v;\n", state)
+        }</span>
+
+        // Add edges for transitions
+        <span class="cov0" title="0">for fromState, toStates := range fsm.ruleset </span><span class="cov0" title="0">{
+                for _, toState := range toStates </span><span class="cov0" title="0">{
+                        diagram += fmt.Sprintf("  %v --&gt; %v;\n", fromState, toState)
+                }</span>
+        }
+
+        <span class="cov0" title="0">return strings.TrimSpace(diagram), nil</span>
+}
 </pre>
 		
 		</div>
