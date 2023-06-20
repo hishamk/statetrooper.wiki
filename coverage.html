@@ -57,7 +57,9 @@
 				
 				<option value="file0">github.com/hishamk/statetrooper/errors.go (0.0%)</option>
 				
-				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (36.7%)</option>
+				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (36.9%)</option>
+				
+				<option value="file2">github.com/hishamk/statetrooper/utils.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -135,13 +137,15 @@ type FSM[T comparable] struct {
         transitions  []Transition[T]
         ruleset      map[T][]T
         mu           sync.Mutex
+        maxHistory   int
 }
 
 // NewFSM creates a new instance of FSM with predefined transitions
-func NewFSM[T comparable](initialState T) *FSM[T] <span class="cov8" title="1">{
+func NewFSM[T comparable](initialState T, maxHistory int) *FSM[T] <span class="cov8" title="1">{
         return &amp;FSM[T]{
                 currentState: initialState,
                 ruleset:      make(map[T][]T),
+                maxHistory:   maxHistory,
         }
 }</span>
 
@@ -190,7 +194,17 @@ func (fsm *FSM[T]) Transition(targetState T, metadata map[string]string) (T, err
                 }
         }</span>
 
+        <span class="cov8" title="1">if fsm.maxHistory == 0 </span><span class="cov0" title="0">{
+                fsm.currentState = targetState
+                return fsm.currentState, nil
+        }</span>
+
         // Track the transition
+        // Check if we need to remove the oldest transition
+        <span class="cov8" title="1">if len(fsm.transitions) &gt;= fsm.maxHistory </span><span class="cov0" title="0">{
+                fsm.transitions = fsm.transitions[1:]
+        }</span>
+
         <span class="cov8" title="1">tn := time.Now()
         fsm.transitions = append(
                 fsm.transitions,
@@ -228,6 +242,7 @@ func (fsm *FSM[T]) Transitions() []Transition[T] <span class="cov0" title="0">{
 }</span>
 
 // GenerateMermaidRulesDiagram generates a Mermaid.js diagram from the FSM's rules
+// In order to generate a diagram, T must be a string or have a String() method
 func (fsm *FSM[T]) GenerateMermaidRulesDiagram() (string, error) <span class="cov0" title="0">{
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
@@ -240,17 +255,22 @@ func (fsm *FSM[T]) GenerateMermaidRulesDiagram() (string, error) <span class="co
                 return "", fmt.Errorf("no rules defined")
         }</span>
 
+        // Check if T as represented by currentState has a String() method
+        <span class="cov0" title="0">if !stringable(fsm.currentState) </span><span class="cov0" title="0">{
+                return "", fmt.Errorf("type T is not a string or does not have a String() method")
+        }</span>
+
         <span class="cov0" title="0">diagram := "graph LR;\n"
 
         // Add nodes for each state
         for state := range fsm.ruleset </span><span class="cov0" title="0">{
-                diagram += fmt.Sprintf("%v;\n", state)
+                diagram += fmt.Sprintf("%s;\n", toString(state))
         }</span>
 
         // Add edges for transitions
         <span class="cov0" title="0">for fromState, toStates := range fsm.ruleset </span><span class="cov0" title="0">{
                 for _, toState := range toStates </span><span class="cov0" title="0">{
-                        diagram += fmt.Sprintf("%v --&gt; %v;\n", fromState, toState)
+                        diagram += fmt.Sprintf("%s --&gt; %s;\n", toString(fromState), toString(toState))
                 }</span>
         }
 
@@ -258,6 +278,7 @@ func (fsm *FSM[T]) GenerateMermaidRulesDiagram() (string, error) <span class="co
 }
 
 // GenerateMermaidTransitionHistoryDiagram generates a Mermaid.js diagram from the FSM's transition history
+// In order to generate a diagram, the type T must be a string or have a String() method
 func (fsm *FSM[T]) GenerateMermaidTransitionHistoryDiagram() (string, error) <span class="cov0" title="0">{
         fsm.mu.Lock()
         defer fsm.mu.Unlock()
@@ -268,6 +289,11 @@ func (fsm *FSM[T]) GenerateMermaidTransitionHistoryDiagram() (string, error) <sp
 
         <span class="cov0" title="0">if len(fsm.transitions) == 0 </span><span class="cov0" title="0">{
                 return "", fmt.Errorf("no transition history")
+        }</span>
+
+        // Check if T as represented by currentState has a String() method
+        <span class="cov0" title="0">if !stringable(fsm.currentState) </span><span class="cov0" title="0">{
+                return "", fmt.Errorf("type T is not a string or does not have a String() method")
         }</span>
 
         <span class="cov0" title="0">diagram := "graph TD;\n"
@@ -283,7 +309,7 @@ func (fsm *FSM[T]) GenerateMermaidTransitionHistoryDiagram() (string, error) <sp
         }</span>
 
         <span class="cov0" title="0">for state := range uniqueStates </span><span class="cov0" title="0">{
-                diagram += fmt.Sprintf("%v;\n", state)
+                diagram += fmt.Sprintf("%s;\n", toString(state))
         }</span>
 
         // Add edges with transition order numbers
@@ -292,7 +318,7 @@ func (fsm *FSM[T]) GenerateMermaidTransitionHistoryDiagram() (string, error) <sp
                 toState := transition.ToState
                 transitionNum := i + 1
 
-                diagram += fmt.Sprintf("%v --&gt;|%d| %v;\n", fromState, transitionNum, toState)
+                diagram += fmt.Sprintf("%s --&gt;|%d| %s;\n", toString(fromState), transitionNum, toString(toState))
         }</span>
 
         <span class="cov0" title="0">return diagram, nil</span>
@@ -333,7 +359,16 @@ func (fsm *FSM[T]) UnmarshalJSON(data []byte) error <span class="cov8" title="1"
         }</span>
 
         <span class="cov8" title="1">fsm.currentState = importData.CurrentState
-        fsm.transitions = importData.Transitions
+
+        var s int
+
+        if len(importData.Transitions) &lt; fsm.maxHistory </span><span class="cov8" title="1">{
+                s = len(importData.Transitions)
+        }</span> else<span class="cov0" title="0"> {
+                s = fsm.maxHistory
+        }</span>
+
+        <span class="cov8" title="1">fsm.transitions = importData.Transitions[:s]
 
         return nil</span>
 }
@@ -356,13 +391,42 @@ func (fsm *FSM[T]) String() string <span class="cov0" title="0">{
         }</span>
 
         <span class="cov0" title="0">return currentState + rules + transitions</span>
-
 }
 
 // String returns a string representation of the Transition
 func (t *Transition[T]) String() string <span class="cov0" title="0">{
         return fmt.Sprintf("Transition from %v to %v at %v with metadata %v", t.FromState, t.ToState, t.Timestamp, t.Metadata)
 }</span>
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package statetrooper
+
+import "fmt"
+
+func stringable(t interface{}) bool <span class="cov8" title="1">{
+        if _, ok := t.(string); ok </span><span class="cov8" title="1">{
+                return true
+        }</span>
+
+        <span class="cov8" title="1">if _, ok := t.(fmt.Stringer); ok </span><span class="cov8" title="1">{
+                return true
+        }</span>
+
+        <span class="cov8" title="1">return false</span>
+}
+
+// function to convert any type to a string
+func toString(t interface{}) string <span class="cov8" title="1">{
+        if str, ok := t.(string); ok </span><span class="cov8" title="1">{
+                return str
+        }</span>
+
+        <span class="cov8" title="1">if strer, ok := t.(fmt.Stringer); ok </span><span class="cov8" title="1">{
+                return strer.String()
+        }</span>
+
+        <span class="cov8" title="1">return fmt.Sprintf("%v", t)</span>
+}
 </pre>
 		
 		</div>
