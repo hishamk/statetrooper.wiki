@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/hishamk/statetrooper/errors.go (0.0%)</option>
 				
-				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (66.7%)</option>
+				<option value="file1">github.com/hishamk/statetrooper/statetrooper.go (69.3%)</option>
 				
 				<option value="file2">github.com/hishamk/statetrooper/utils.go (100.0%)</option>
 				
@@ -229,6 +229,30 @@ func (fsm *FSM[T]) CurrentState() T <span class="cov0" title="0">{
 
         return fsm.currentState
 }</span>
+
+// CurrentStateWithMetadata returns the current state of the FSM
+//
+//        along with metadata from the latest transition to this state
+func (fsm *FSM[T]) CurrentStateWithMetadata() (T, map[string]string) <span class="cov8" title="1">{
+        fsm.mu.Lock()
+        defer fsm.mu.Unlock()
+
+        if len(fsm.transitions) == 0 </span><span class="cov8" title="1">{
+                return fsm.currentState, nil
+        }</span>
+
+        <span class="cov8" title="1">lastTransition := fsm.transitions[len(fsm.transitions)-1]
+        if lastTransition.ToState != fsm.currentState || lastTransition.Metadata == nil || len(lastTransition.Metadata) == 0 </span><span class="cov8" title="1">{
+                return fsm.currentState, nil
+        }</span>
+
+        <span class="cov8" title="1">metadata := make(map[string]string, len(lastTransition.Metadata))
+        for k, v := range lastTransition.Metadata </span><span class="cov8" title="1">{
+                metadata[k] = v
+        }</span>
+
+        <span class="cov8" title="1">return fsm.currentState, metadata</span>
+}
 
 // Transitions returns a slice of all transitions
 func (fsm *FSM[T]) Transitions() []Transition[T] <span class="cov0" title="0">{
